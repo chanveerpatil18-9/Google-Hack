@@ -52,6 +52,12 @@ const NAV_ITEMS: Array<{ id: DashboardRoute; label: string; icon: typeof LayoutD
   { id: 'business', label: 'Brand & Products', icon: Briefcase },
 ];
 
+const DASHBOARD_ROUTE_KEY = 'marketmate.dashboardRoute';
+
+function isDashboardRoute(value: string | null): value is DashboardRoute {
+  return NAV_ITEMS.some((item) => item.id === value);
+}
+
 export function DashboardShell({
   token,
   workspace,
@@ -60,13 +66,17 @@ export function DashboardShell({
   onSignOut,
 }: DashboardShellProps) {
   const prefersReduced = useReducedMotion();
-  const [route, setRoute] = useState<DashboardRoute>('overview');
+  const [route, setRoute] = useState<DashboardRoute>(() => {
+    const savedRoute = localStorage.getItem(DASHBOARD_ROUTE_KEY);
+    return isDashboardRoute(savedRoute) ? savedRoute : 'overview';
+  });
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const activeNav = NAV_ITEMS.find((item) => item.id === route) ?? NAV_ITEMS[0];
 
   const handleSelectRoute = (next: DashboardRoute) => {
     setRoute(next);
+    localStorage.setItem(DASHBOARD_ROUTE_KEY, next);
     setMobileNavOpen(false);
   };
 
@@ -239,7 +249,7 @@ export function DashboardShell({
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
             >
               {route === 'overview' && (
-                <OverviewView workspace={workspace} onNavigate={handleSelectRoute} />
+                <OverviewView token={token} workspace={workspace} onNavigate={handleSelectRoute} />
               )}
               {route === 'studio' && (
                 <ContentStudioView

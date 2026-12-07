@@ -133,6 +133,19 @@ export function CampaignsView({
         source: 'manual',
         ...values,
       });
+      onWorkspaceUpdate((prev) => ({
+        ...prev,
+        campaigns: prev.campaigns.map((campaign) =>
+          campaign.id === selectedCampaign.id
+            ? {
+                ...campaign,
+                spent: campaign.spent + values.spend,
+                attributedRevenue: campaign.attributedRevenue + values.revenue,
+                conversions: campaign.conversions + values.conversions,
+              }
+            : campaign,
+        ),
+      }));
       setMetricsInput({
         impressions: '',
         clicks: '',

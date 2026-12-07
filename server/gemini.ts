@@ -7,6 +7,7 @@ import type {
   OfferType,
   Product,
 } from '../src/types.ts';
+import type { CampaignPerformanceSummary } from './store.ts';
 
 let cachedClient: GoogleGenAI | null = null;
 let cachedApiKey: string | null = null;
@@ -292,20 +293,39 @@ export async function generateStrategicInsights(params: {
   products: Product[];
   campaigns: Campaign[];
   customers: Customer[];
+  campaignPerformance: CampaignPerformanceSummary[];
 }) {
   const ai = getAiClient();
 
   const prompt = `Review the current marketing state for ${params.business.name} (monthly goal: $${params.business.monthlyRevenueGoal}) and write 3 sharp editorial recommendations.
 Products: ${JSON.stringify(params.products.map((p) => ({ name: p.name, price: p.price, margin: p.marginPercent })))}
-Campaigns: ${JSON.stringify(params.campaigns.map((c) => ({ name: c.name, budget: c.budget, spent: c.spent, revenue: c.attributedRevenue, status: c.status })))}
-Customer count in sample: ${params.customers.length}, average LTV: $${Math.round(params.customers.reduce((s, c) => s + c.lifetimeValue, 0) / Math.max(params.customers.length, 1))}`;
+Campaigns: ${JSON.stringify(params.campaigns.map((c) => ({
+    id: c.id,
+    name: c.name,
+    objective: c.objective,
+    productName: c.productName,
+    targetSegment: c.targetSegment,
+    channels: c.channels,
+    budget: c.budget,
+    status: c.status,
+  })))}
+Campaign performance for the last 90 days, grouped by campaign and channel: ${JSON.stringify(
+    params.campaignPerformance.map((result) => ({
+      ...result,
+      campaignName: params.campaigns.find((campaign) => campaign.id === result.campaignId)?.name
+        ?? result.campaignId,
+    })),
+  )}
+Customer count in sample: ${params.customers.length}, average LTV: $${Math.round(params.customers.reduce((s, c) => s + c.lifetimeValue, 0) / Math.max(params.customers.length, 1))}
+
+Base performance claims only on the campaign performance data above. Identify sample metrics as illustrative, and do not present them as live results. If there are no recorded or imported results, do not invent conversion, revenue, ROAS, or impact figures; recommend what to measure next instead.`;
 
   const response = await ai.models.generateContent({
     model: getModel(),
     contents: prompt,
     config: {
       systemInstruction:
-        'You are a fractional CMO advising an independent brand founder. Provide 3 specific, data-grounded strategic recommendations.',
+        'You are a fractional CMO advising an independent small-business founder. Provide 3 specific recommendations grounded only in supplied workspace evidence. Clearly distinguish sample data from recorded/imported performance. Avoid unsupported numeric impact estimates.',
       responseMimeType: 'application/json',
       responseSchema: {
         type: Type.ARRAY,

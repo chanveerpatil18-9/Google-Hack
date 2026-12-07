@@ -12,7 +12,7 @@ process.env.ALLOWED_ORIGINS = 'https://marketmate.vercel.app';
 
 const { createApiApp } = await import('../server.ts');
 const { signToken, verifyToken } = await import('../server/auth.ts');
-const { initializeStore } = await import('../server/store.ts');
+const { getCampaignPerformanceSummary, initializeStore } = await import('../server/store.ts');
 const { describeGeminiError } = await import('../server/gemini.ts');
 const { ApiError } = await import('@google/genai');
 
@@ -207,6 +207,29 @@ describe('MarketMate API security, auth, and CRUD integration', () => {
     assert.deepEqual(recordedAnalytics.channels, [
       { channel: 'Instagram', sessions: 60, conversions: 5, spend: 20, revenue: 120, roas: 6 },
     ]);
+    assert.deepEqual(await getCampaignPerformanceSummary(dataA.workspace.user.id), [
+      {
+        campaignId: campaign.id,
+        channel: 'Instagram',
+        source: 'manual',
+        impressions: 1000,
+        clicks: 80,
+        sessions: 60,
+        conversions: 5,
+        spend: 20,
+        revenue: 120,
+      },
+    ]);
+    const updatedWorkspaceRes = await fetch(`${baseUrl}/api/workspace`, {
+      headers: { Authorization: `Bearer ${dataA.token}` },
+    });
+    const updatedWorkspace = (await updatedWorkspaceRes.json()) as {
+      campaigns: Array<{ id: string; spent: number; attributedRevenue: number; conversions: number }>;
+    };
+    assert.deepEqual(
+      updatedWorkspace.campaigns.find((entry) => entry.id === campaign.id),
+      { ...campaign, userId: dataA.workspace.user.id, spent: 20, attributedRevenue: 120, conversions: 5 },
+    );
 
     const regB = await fetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',

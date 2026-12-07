@@ -2,8 +2,13 @@ import crypto from 'crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { findUserById } from './store.ts';
 
-const SESSION_SECRET =
-  process.env.SESSION_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
+const SESSION_SECRET = (() => {
+  const configuredSecret = process.env.SESSION_SECRET?.trim();
+  if (!configuredSecret && process.env.NODE_ENV === 'production') {
+    throw new Error('SESSION_SECRET must be configured in production.');
+  }
+  return configuredSecret || crypto.randomBytes(32).toString('hex');
+})();
 
 export interface AuthenticatedRequest extends Request {
   userId?: string;

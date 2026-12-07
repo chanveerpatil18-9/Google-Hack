@@ -29,6 +29,7 @@ import {
   findUserByEmail,
   findUserById,
   getWorkspaceForUser,
+  getCampaignPerformanceSummary,
   initializeStore,
   prependInsights,
   replaceSegments,
@@ -513,7 +514,11 @@ export function createApiApp() {
       );
       res.status(201).json(metric);
     } catch (err) {
-      res.status(404).json({ error: err instanceof Error ? err.message : 'Campaign not found.' });
+      if (err instanceof Error && err.message === 'Campaign not found.') {
+        res.status(404).json({ error: err.message });
+        return;
+      }
+      throw err;
     }
   }));
 
@@ -690,6 +695,7 @@ export function createApiApp() {
         products: workspace.products,
         campaigns: workspace.campaigns,
         customers: workspace.customers,
+        campaignPerformance: await getCampaignPerformanceSummary(req.userId!),
       });
       const saved = await prependInsights(
         req.userId!,

@@ -32,7 +32,7 @@ export function LandingPage({
       >
         Skip to main content
       </a>
-      {/* Top Bar Contract: 3 zones, single-line brand + 4 links + 1 primary action */}
+      {/* Top Bar Contract: 3 zones, single-line brand + 5 links + 1 primary action */}
       <header className="sticky top-0 z-40 bg-[#F5F2EB]/92 backdrop-blur-md border-b border-[#171717]/10">
         <div className="max-w-7xl mx-auto px-6 lg:px-10 h-16 flex items-center justify-between gap-8">
           {/* Zone 1: Clean Single-Line Wordmark */}
@@ -62,6 +62,12 @@ export function LandingPage({
               className="hover:text-[#315BDB] transition-colors whitespace-nowrap shrink-0"
             >
               Pricing
+            </a>
+            <a
+              href="#business-model"
+              className="hover:text-[#315BDB] transition-colors whitespace-nowrap shrink-0"
+            >
+              Business Case
             </a>
             <a
               href="#faq"
@@ -103,6 +109,9 @@ export function LandingPage({
             </a>
             <a href="#pricing" onClick={() => setMobileMenuOpen(false)}>
               Pricing
+            </a>
+            <a href="#business-model" onClick={() => setMobileMenuOpen(false)}>
+              Business Case
             </a>
             <a href="#faq" onClick={() => setMobileMenuOpen(false)}>
               FAQ

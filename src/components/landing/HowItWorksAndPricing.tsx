@@ -356,6 +356,95 @@ export function HowItWorksAndPricing({
         </div>
       </section>
 
+      <section
+        id="business-model"
+        className="bg-[#171717] text-[#F5F2EB] py-20 lg:py-28 border-t border-[#292929]"
+      >
+        <div className="max-w-7xl mx-auto px-6 lg:px-10">
+          <Reveal>
+            <p className="text-xs font-medium text-[#DCD7F5] mb-3">Business Case</p>
+            <h2
+              className="max-w-3xl font-display font-semibold tracking-tight leading-[1.05]"
+              style={{ fontSize: 'clamp(2rem, 3.6vw, 3.1rem)', textWrap: 'balance' }}
+            >
+              Practical marketing support for small teams without an in-house agency.
+            </h2>
+          </Reveal>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mt-10">
+            {[
+              {
+                title: 'Target customers',
+                body: 'Owner-operated local retailers, cafés, restaurants, home-based sellers, and independent online brands with little or no dedicated marketing staff.',
+              },
+              {
+                title: 'Small-business benefit',
+                body: 'Bring product details, brand voice, customer groups, campaign planning, and reported results into one guided workflow. Owners review and execute the generated drafts.',
+              },
+              {
+                title: 'Revenue model',
+                body: 'The proposed model is recurring SaaS subscriptions: Starter at $39/month, Studio at $89/month, and Collective at $179/month for multi-brand teams.',
+              },
+              {
+                title: 'Expansion path',
+                body: 'Start with single-brand businesses, then grow into multi-brand teams. Storefront, email, and social-platform integrations are roadmap opportunities, not current prototype features.',
+              },
+            ].map((item) => (
+              <article
+                key={item.title}
+                className="rounded-xl border border-white/10 bg-[#292929] p-6"
+              >
+                <h3 className="font-display text-lg font-semibold text-[#F5F2EB]">
+                  {item.title}
+                </h3>
+                <p className="mt-3 text-sm leading-relaxed text-[#C9C4BB]">{item.body}</p>
+              </article>
+            ))}
+          </div>
+
+          <div className="mt-10 overflow-hidden rounded-xl border border-white/10">
+            <div className="border-b border-white/10 px-6 py-5">
+              <h3 className="font-display text-xl font-semibold">Competitor comparison</h3>
+              <p className="mt-1 text-xs leading-relaxed text-[#A7A29A]">
+                High-level comparison of common approaches; capabilities differ across vendors.
+              </p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[640px] text-left text-sm">
+                <thead className="bg-[#292929] text-xs text-[#DCD7F5]">
+                  <tr>
+                    <th scope="col" className="px-6 py-3 font-semibold">Alternative</th>
+                    <th scope="col" className="px-6 py-3 font-semibold">Typical strength</th>
+                    <th scope="col" className="px-6 py-3 font-semibold">MarketMate’s intended distinction</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/10">
+                  <tr>
+                    <th scope="row" className="px-6 py-4 font-medium">Spreadsheets and general AI tools</th>
+                    <td className="px-6 py-4 text-[#C9C4BB]">Flexible and low-cost to start</td>
+                    <td className="px-6 py-4 text-[#C9C4BB]">Connects the saved brand profile and product catalog to campaign and customer workflows.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row" className="px-6 py-4 font-medium">Social media schedulers</th>
+                    <td className="px-6 py-4 text-[#C9C4BB]">Publishing calendars and channel operations</td>
+                    <td className="px-6 py-4 text-[#C9C4BB]">Focuses the prototype on product-aware campaign planning, offers, segments, and recorded results.</td>
+                  </tr>
+                  <tr>
+                    <th scope="row" className="px-6 py-4 font-medium">Enterprise marketing suites</th>
+                    <td className="px-6 py-4 text-[#C9C4BB]">Broad automation and advanced controls</td>
+                    <td className="px-6 py-4 text-[#C9C4BB]">A simpler, proposed subscription workflow designed around owner-operated small businesses.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <p className="mt-5 text-xs leading-relaxed text-[#A7A29A]">
+            Pricing is a prototype business-model proposal. Checkout, subscription billing, and the roadmap integrations are not implemented.
+          </p>
+        </div>
+      </section>
+
       {/* FAQ Section */}
       <section id="faq" className="bg-[#FFFFFF] text-[#171717] py-20 lg:py-28 border-t border-[#E5E0D8]">
         <div className="max-w-7xl mx-auto px-6 lg:px-10 grid grid-cols-1 lg:grid-cols-12 gap-12">
@@ -519,6 +608,9 @@ export function HowItWorksAndPricing({
             </a>
             <a href="#pricing" className="hover:text-[#F5F2EB] transition-colors">
               Pricing
+            </a>
+            <a href="#business-model" className="hover:text-[#F5F2EB] transition-colors">
+              Business Case
             </a>
             <a href="#faq" className="hover:text-[#F5F2EB] transition-colors">
               FAQ

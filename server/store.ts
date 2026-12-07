@@ -43,6 +43,18 @@ export interface DatabaseSchema {
   leads: WaitlistLead[];
 }
 
+export interface CampaignPerformanceSummary {
+  campaignId: string;
+  channel: string;
+  source: CampaignMetric['source'];
+  impressions: number;
+  clicks: number;
+  sessions: number;
+  conversions: number;
+  spend: number;
+  revenue: number;
+}
+
 const DATA_DIR = path.resolve(process.env.DATA_DIR?.trim() || path.join(process.cwd(), '.data'));
 const DATA_FILE = path.join(DATA_DIR, 'marketmate.json');
 
@@ -1098,19 +1110,81 @@ export async function addCampaignMetric(
     recordedAt: new Date().toISOString(),
   };
   if (mongoEnabled) {
-    const campaignExists = await mongoModels.campaigns.exists({ id: campaignId, userId });
-    if (!campaignExists) throw new Error('Campaign not found.');
-    await insertMongoRecord('campaignMetrics', metric);
+    const session = await mongoose.startSession();
+    try {
+      await session.withTransaction(async () => {
+        const campaign = await mongoModels.campaigns.findOneAndUpdate(
+          { id: campaignId, userId },
+          {
+            $inc: {
+              spent: metric.spend,
+              attributedRevenue: metric.revenue,
+              conversions: metric.conversions,
+            },
+          },
+          { new: true, session },
+        );
+        if (!campaign) throw new Error('Campaign not found.');
+        await mongoModels.campaignMetrics.insertMany([mongoDocument(metric)], { session });
+      });
+    } finally {
+      await session.endSession();
+    }
     return metric;
   }
   const db = ensureStore();
-  const campaignExists = db.campaigns.some(
-    (campaign) => campaign.id === campaignId && campaign.userId === userId,
+  const campaign = db.campaigns.find(
+    (entry) => entry.id === campaignId && entry.userId === userId,
   );
-  if (!campaignExists) throw new Error('Campaign not found.');
+  if (!campaign) throw new Error('Campaign not found.');
+  campaign.spent += metric.spend;
+  campaign.attributedRevenue += metric.revenue;
+  campaign.conversions += metric.conversions;
   db.campaignMetrics.unshift(metric);
   await writeStore(db);
   return metric;
+}
+
+export async function getCampaignPerformanceSummary(
+  userId: string,
+): Promise<CampaignPerformanceSummary[]> {
+  const cutoff = new Date(Date.now() - 90 * 86400000).toISOString();
+  let metrics: CampaignMetric[];
+  if (mongoEnabled) {
+    const records = await mongoModels.campaignMetrics
+      .find({ userId, recordedAt: { $gte: cutoff } })
+      .lean<StoredDocument[]>()
+      .exec();
+    metrics = fromMongoList<CampaignMetric>(records);
+  } else {
+    metrics = ensureStore().campaignMetrics.filter(
+      (metric) => metric.userId === userId && metric.recordedAt >= cutoff,
+    );
+  }
+
+  const summaries = new Map<string, CampaignPerformanceSummary>();
+  for (const metric of metrics) {
+    const key = `${metric.campaignId}\u0000${metric.channel}\u0000${metric.source}`;
+    const summary = summaries.get(key) ?? {
+      campaignId: metric.campaignId,
+      channel: metric.channel,
+      source: metric.source,
+      impressions: 0,
+      clicks: 0,
+      sessions: 0,
+      conversions: 0,
+      spend: 0,
+      revenue: 0,
+    };
+    summary.impressions += metric.impressions;
+    summary.clicks += metric.clicks;
+    summary.sessions += metric.sessions;
+    summary.conversions += metric.conversions;
+    summary.spend += metric.spend;
+    summary.revenue += metric.revenue;
+    summaries.set(key, summary);
+  }
+  return [...summaries.values()];
 }
 
 export async function computeAnalytics(

@@ -1,19 +1,42 @@
 import { motion, useReducedMotion } from 'motion/react';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { api } from '../../lib/api.ts';
+import type { AnalyticsPayload } from '../../types.ts';
 import type { DashboardRoute } from './DashboardShell.tsx';
 import type { WorkspaceSnapshot } from '../../types.ts';
 
 interface OverviewViewProps {
+  token: string;
   workspace: WorkspaceSnapshot;
   onNavigate: (route: DashboardRoute) => void;
 }
 
-export function OverviewView({ workspace, onNavigate }: OverviewViewProps) {
+export function OverviewView({ token, workspace, onNavigate }: OverviewViewProps) {
   const prefersReduced = useReducedMotion();
+  const [analytics, setAnalytics] = useState<AnalyticsPayload | null>(null);
+  const [analyticsError, setAnalyticsError] = useState<string | null>(null);
 
-  const totalRevenue = workspace.campaigns.reduce((s, c) => s + c.attributedRevenue, 0);
-  const totalSpend = workspace.campaigns.reduce((s, c) => s + c.spent, 0);
-  const roas = totalSpend > 0 ? (totalRevenue / totalSpend).toFixed(2) : '0.00';
+  useEffect(() => {
+    let active = true;
+    api
+      .getAnalytics(token, '30D')
+      .then((data) => {
+        if (active) setAnalytics(data);
+      })
+      .catch((error) => {
+        if (active) {
+          setAnalyticsError(error instanceof Error ? error.message : 'Unable to load analytics.');
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [token]);
+
+  const totalRevenue = analytics?.totals.revenue;
+  const totalSpend = analytics?.totals.spend;
+  const roas = analytics ? analytics.totals.roas.toFixed(2) : '—';
   const avgMargin =
     workspace.products.length > 0
       ? Math.round(
@@ -21,12 +44,25 @@ export function OverviewView({ workspace, onNavigate }: OverviewViewProps) {
         )
       : 0;
   const activeCampaigns = workspace.campaigns.filter((c) => c.status === 'Active').length;
-  const goalProgress = Math.min(
-    100,
-    Math.round((totalRevenue / Math.max(workspace.business.monthlyRevenueGoal, 1)) * 100),
-  );
+  const goalProgress = analytics
+    ? Math.min(
+        100,
+        Math.round((analytics.totals.revenue / Math.max(workspace.business.monthlyRevenueGoal, 1)) * 100),
+      )
+    : null;
 
   const unreadInsights = workspace.insights.filter((i) => i.status !== 'Dismissed').slice(0, 3);
+  const chartMax = analytics
+    ? Math.max(...analytics.series.flatMap((point) => [point.revenue, point.spend]), 1)
+    : 1;
+  const chartPath = (values: number[]) =>
+    values
+      .map((value, idx) => {
+        const x = (idx / Math.max(values.length - 1, 1)) * 568 + 16;
+        const y = 180 - (value / chartMax) * 145;
+        return `${idx === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
+      })
+      .join(' ');
 
   return (
     <div className="space-y-8">
@@ -57,20 +93,22 @@ export function OverviewView({ workspace, onNavigate }: OverviewViewProps) {
         <div className="p-5 lg:p-6">
           <p className="text-xs text-[#66625B]">Attributed Revenue</p>
           <p className="font-mono text-2xl font-semibold text-[#171717] mt-1 tabular-nums">
-            ${totalRevenue.toLocaleString()}
+            {totalRevenue === undefined ? '—' : `$${totalRevenue.toLocaleString()}`}
           </p>
           <p className="text-xs text-[#66625B] mt-1.5 tabular-nums">
-            {goalProgress}% of ${workspace.business.monthlyRevenueGoal.toLocaleString()} monthly goal
+            {goalProgress === null
+              ? 'Loading 30-day campaign results'
+              : `${goalProgress}% of $${workspace.business.monthlyRevenueGoal.toLocaleString()} monthly goal`}
           </p>
         </div>
 
         <div className="p-5 lg:p-6">
           <p className="text-xs text-[#66625B]">Blended ROAS</p>
           <p className="font-mono text-2xl font-semibold text-[#315BDB] mt-1 tabular-nums">
-            {roas}×
+            {analytics ? `${roas}×` : '—'}
           </p>
           <p className="text-xs text-[#66625B] mt-1.5 tabular-nums">
-            ${totalSpend.toLocaleString()} total spend
+            {totalSpend === undefined ? 'Loading results' : `$${totalSpend.toLocaleString()} reported spend`}
           </p>
         </div>
 
@@ -102,10 +140,10 @@ export function OverviewView({ workspace, onNavigate }: OverviewViewProps) {
           <div className="flex items-center justify-between gap-4 mb-6">
             <div>
               <h2 className="font-display text-lg font-semibold text-[#171717]">
-                Revenue vs. Campaign Spend
+                Revenue vs. Spend (30D)
               </h2>
               <p className="text-xs text-[#66625B] mt-0.5">
-                Six-week trajectory across active channels
+                Based on campaign results recorded in this workspace
               </p>
             </div>
             <button
@@ -118,6 +156,20 @@ export function OverviewView({ workspace, onNavigate }: OverviewViewProps) {
             </button>
           </div>
 
+          {analyticsError && (
+            <p className="py-3 text-xs text-[#B91C1C]">{analyticsError}</p>
+          )}
+          {analytics && (
+            <div className="mb-3 text-xs text-[#66625B]">
+              {analytics.dataSource === 'sample'
+                ? 'Illustrative sample data — not live campaign results.'
+                : analytics.dataSource === 'mixed'
+                  ? 'Includes sample and manually recorded campaign results.'
+                  : analytics.hasPerformanceData
+                    ? 'Calculated from recorded or imported results.'
+                    : 'No results recorded yet. Add campaign metrics to populate this chart.'}
+            </div>
+          )}
           <svg viewBox="0 0 600 200" className="w-full h-52 overflow-visible">
             {[40, 85, 130, 175].map((y) => (
               <line
@@ -131,7 +183,7 @@ export function OverviewView({ workspace, onNavigate }: OverviewViewProps) {
               />
             ))}
             <motion.path
-              d="M 15 162 C 110 150, 195 128, 285 112 C 375 96, 465 56, 585 32"
+              d={chartPath(analytics?.series.map((point) => point.revenue) ?? [])}
               fill="none"
               stroke="#315BDB"
               strokeWidth="3"
@@ -141,7 +193,7 @@ export function OverviewView({ workspace, onNavigate }: OverviewViewProps) {
               transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
             />
             <motion.path
-              d="M 15 178 C 115 174, 210 166, 300 158 C 405 150, 495 142, 585 132"
+              d={chartPath(analytics?.series.map((point) => point.spend) ?? [])}
               fill="none"
               stroke="#E78B58"
               strokeWidth="2"
@@ -153,12 +205,13 @@ export function OverviewView({ workspace, onNavigate }: OverviewViewProps) {
           </svg>
 
           <div className="flex items-center justify-between text-xs font-mono text-[#66625B] pt-3 border-t border-[#E5E0D8]">
-            <span>Wk 1</span>
-            <span>Wk 2</span>
-            <span>Wk 3</span>
-            <span>Wk 4</span>
-            <span>Wk 5</span>
-            <span>Wk 6</span>
+            {analytics?.series.map((point, index) =>
+              index === 0 ||
+              index === Math.floor((analytics.series.length - 1) / 2) ||
+              index === analytics.series.length - 1 ? (
+                <span key={point.label}>{point.label}</span>
+              ) : null,
+            )}
           </div>
         </div>
 

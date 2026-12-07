@@ -16,6 +16,16 @@ import type {
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
 
+export class ApiRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = 'ApiRequestError';
+  }
+}
+
 async function request<T>(
   url: string,
   options: RequestInit = {},
@@ -33,7 +43,10 @@ async function request<T>(
   const res = await fetch(target, { ...options, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(typeof data?.error === 'string' ? data.error : `Request failed (${res.status})`);
+    throw new ApiRequestError(
+      typeof data?.error === 'string' ? data.error : `Request failed (${res.status})`,
+      res.status,
+    );
   }
   return data as T;
 }
