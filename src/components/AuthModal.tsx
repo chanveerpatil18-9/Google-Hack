@@ -24,11 +24,15 @@ export function AuthModal({
   const [name, setName] = useState('');
 
   useEffect(() => {
-    if (open) {
-      setMode(initialMode);
-      setError(null);
-    }
-  }, [open, initialMode]);
+    if (!open) return;
+    setMode(initialMode);
+    setError(null);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, initialMode, onClose]);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [businessName, setBusinessName] = useState('');
@@ -78,6 +82,9 @@ export function AuthModal({
           onClick={onClose}
         >
           <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="auth-modal-title"
             initial={prefersReduced ? { opacity: 1 } : { opacity: 0, y: 16, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.98 }}
@@ -87,10 +94,13 @@ export function AuthModal({
           >
             <div className="flex items-start justify-between gap-4 mb-6">
               <div>
-                <p className="text-xs font-medium text-[#A7A29A] mb-1">
+                <p className="text-xs font-medium text-[#66625B] mb-1">
                   {selectedPlan ? `Selected tier · ${selectedPlan}` : 'MarketMate Workspace'}
                 </p>
-                <h2 className="font-display text-2xl font-semibold tracking-tight">
+                <h2
+                  id="auth-modal-title"
+                  className="font-display text-2xl font-semibold tracking-tight"
+                >
                   {mode === 'login' ? 'Sign in to your studio' : 'Create your brand workspace'}
                 </h2>
               </div>

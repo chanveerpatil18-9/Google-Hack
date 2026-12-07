@@ -6,6 +6,7 @@ import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { useState } from 'react';
 import { AuthModal } from './components/AuthModal.tsx';
 import { DashboardShell } from './components/dashboard/DashboardShell.tsx';
+import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { LandingPage } from './components/landing/LandingPage.tsx';
 import { api } from './lib/api.ts';
 import type { WorkspaceSnapshot } from './types.ts';
@@ -67,7 +68,8 @@ export default function App() {
   };
 
   return (
-    <MotionConfig reducedMotion="user">
+    <ErrorBoundary>
+      <MotionConfig reducedMotion="user">
       <AnimatePresence mode="wait">
         {view === 'dashboard' && token && workspace ? (
           <motion.div
@@ -114,6 +116,7 @@ export default function App() {
         onClose={() => setAuthModalOpen(false)}
         onAuthenticated={handleAuthenticated}
       />
-    </MotionConfig>
+      </MotionConfig>
+    </ErrorBoundary>
   );
 }

@@ -92,7 +92,7 @@ export function DashboardShell({
             </p>
           </div>
 
-          <nav className="p-3 space-y-1">
+          <nav aria-label="Workspace navigation" className="p-3 space-y-1">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const active = route === item.id;
@@ -100,8 +100,9 @@ export function DashboardShell({
                 <button
                   key={item.id}
                   type="button"
+                  aria-current={active ? 'page' : undefined}
                   onClick={() => handleSelectRoute(item.id)}
-                  className={`relative w-full flex items-center gap-3 px-3.5 py-2.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`relative w-full flex items-center gap-3 px-3.5 py-2.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#315BDB] ${
                     active ? 'text-[#315BDB]' : 'text-[#292929] hover:bg-[#FAF8F4]'
                   }`}
                 >
@@ -228,7 +229,7 @@ export function DashboardShell({
           </div>
         </header>
 
-        <main className="flex-1 px-6 lg:px-10 py-8 max-w-7xl w-full mx-auto">
+        <main id="main-content" className="flex-1 px-6 lg:px-10 py-8 max-w-7xl w-full mx-auto">
           <AnimatePresence mode="wait">
             <motion.div
               key={route}

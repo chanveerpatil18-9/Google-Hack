@@ -378,8 +378,9 @@ export function HowItWorksAndPricing({
                 <div key={item.q} className="py-5">
                   <button
                     type="button"
+                    aria-expanded={isOpen}
                     onClick={() => setOpenFaq(isOpen ? null : idx)}
-                    className="w-full flex items-center justify-between gap-4 text-left cursor-pointer"
+                    className="w-full flex items-center justify-between gap-4 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#315BDB] rounded"
                   >
                     <span className="font-display text-lg font-semibold text-[#171717]">
                       {item.q}

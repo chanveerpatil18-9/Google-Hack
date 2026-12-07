@@ -8,19 +8,26 @@ import type {
   Product,
 } from '../src/types.ts';
 
+let cachedClient: GoogleGenAI | null = null;
+let cachedApiKey: string | null = null;
+
 function getAiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
     throw new Error('GEMINI_API_KEY is not configured in Settings > Secrets.');
   }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
+  if (!cachedClient || cachedApiKey !== apiKey) {
+    cachedClient = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
       },
-    },
-  });
+    });
+    cachedApiKey = apiKey;
+  }
+  return cachedClient;
 }
 
 export async function generateMarketingContent(params: {

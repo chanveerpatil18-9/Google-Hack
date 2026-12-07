@@ -39,8 +39,14 @@ interface DatabaseSchema {
   leads: WaitlistLead[];
 }
 
-const DATA_DIR = path.resolve(process.cwd(), '.data');
+const DATA_DIR = path.resolve(process.env.DATA_DIR?.trim() || path.join(process.cwd(), '.data'));
 const DATA_FILE = path.join(DATA_DIR, 'marketmate.json');
+
+let cachedStore: DatabaseSchema | null = null;
+
+export function resetStoreCache(): void {
+  cachedStore = null;
+}
 
 export const DEMO_USER_ID = 'usr_demo_solis';
 
@@ -446,19 +452,25 @@ function createSeedDatabase(): DatabaseSchema {
 }
 
 function ensureStore(): DatabaseSchema {
+  if (cachedStore) {
+    return cachedStore;
+  }
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
   if (!fs.existsSync(DATA_FILE)) {
     const seed = createSeedDatabase();
     fs.writeFileSync(DATA_FILE, JSON.stringify(seed, null, 2), 'utf-8');
+    cachedStore = seed;
     return seed;
   }
   const raw = fs.readFileSync(DATA_FILE, 'utf-8');
-  return JSON.parse(raw) as DatabaseSchema;
+  cachedStore = JSON.parse(raw) as DatabaseSchema;
+  return cachedStore;
 }
 
 function writeStore(data: DatabaseSchema): void {
+  cachedStore = data;
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }

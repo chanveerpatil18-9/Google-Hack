@@ -26,6 +26,12 @@ export function LandingPage({
 
   return (
     <div className="min-h-screen bg-[#F5F2EB] text-[#171717]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2 focus:bg-[#315BDB] focus:text-white focus:rounded-lg focus:text-xs focus:font-semibold"
+      >
+        Skip to main content
+      </a>
       {/* Top Bar Contract: 3 zones, single-line brand + 4 links + 1 primary action */}
       <header className="sticky top-0 z-40 bg-[#F5F2EB]/92 backdrop-blur-md border-b border-[#171717]/10">
         <div className="max-w-7xl mx-auto px-6 lg:px-10 h-16 flex items-center justify-between gap-8">
@@ -77,8 +83,9 @@ export function LandingPage({
             <button
               type="button"
               aria-label="Toggle navigation menu"
+              aria-expanded={mobileMenuOpen}
               onClick={() => setMobileMenuOpen((v) => !v)}
-              className="md:hidden p-2 text-[#171717] rounded-lg hover:bg-[#171717]/5"
+              className="md:hidden p-2 text-[#171717] rounded-lg hover:bg-[#171717]/5 focus-visible:outline-2 focus-visible:outline-[#315BDB]"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -112,7 +119,7 @@ export function LandingPage({
         )}
       </header>
 
-      <main>
+      <main id="main-content">
         <HeroSection
           onLaunchDemo={onLaunchDemo}
           onOpenAuth={(mode) => onOpenAuth(mode)}

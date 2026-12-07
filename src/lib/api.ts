@@ -13,6 +13,8 @@ import type {
   WorkspaceSnapshot,
 } from '../types.ts';
 
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
+
 async function request<T>(
   url: string,
   options: RequestInit = {},
@@ -26,7 +28,8 @@ async function request<T>(
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const res = await fetch(url, { ...options, headers });
+  const target = `${API_BASE}${url}`;
+  const res = await fetch(target, { ...options, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(typeof data?.error === 'string' ? data.error : `Request failed (${res.status})`);
