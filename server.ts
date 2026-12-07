@@ -1,4 +1,4 @@
-import dotenv from 'dotenv';
+import 'dotenv/config';
 import express, { type Request, type Response } from 'express';
 import path from 'path';
 import { requireAuth, signToken, type AuthenticatedRequest } from './server/auth.ts';
@@ -53,8 +53,6 @@ import {
   pickProductPatch,
 } from './server/validation.ts';
 import type { AnalyticsPayload, LifecycleStage } from './src/types.ts';
-
-dotenv.config();
 
 const PORT = Number(process.env.PORT) || 3000;
 
