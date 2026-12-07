@@ -3,6 +3,7 @@ import type {
   AnalyticsPayload,
   BusinessProfile,
   Campaign,
+  CampaignMetric,
   ContentAsset,
   ContentChannel,
   Customer,
@@ -143,6 +144,17 @@ export const api = {
 
   deleteCampaign: (token: string, id: string) =>
     request<{ ok: boolean }>(`/api/campaigns/${encodeURIComponent(id)}`, { method: 'DELETE' }, token),
+
+  recordCampaignMetric: (
+    token: string,
+    id: string,
+    payload: Omit<CampaignMetric, 'id' | 'userId' | 'campaignId' | 'recordedAt'>,
+  ) =>
+    request<CampaignMetric>(
+      `/api/campaigns/${encodeURIComponent(id)}/metrics`,
+      { method: 'POST', body: JSON.stringify(payload) },
+      token,
+    ),
 
   createCustomer: (token: string, payload: Omit<Customer, 'id' | 'userId'>) =>
     request<Customer>('/api/customers', { method: 'POST', body: JSON.stringify(payload) }, token),

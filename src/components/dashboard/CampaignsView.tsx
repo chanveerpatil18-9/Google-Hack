@@ -28,6 +28,17 @@ export function CampaignsView({
   const [selectedCampaignId, setSelectedCampaignId] = useState<string>(
     workspace.campaigns[0]?.id ?? '',
   );
+  const [showMetricsForm, setShowMetricsForm] = useState(false);
+  const [savingMetrics, setSavingMetrics] = useState(false);
+  const [metricChannel, setMetricChannel] = useState('Other');
+  const [metricsInput, setMetricsInput] = useState({
+    impressions: '',
+    clicks: '',
+    sessions: '',
+    conversions: '',
+    spend: '',
+    revenue: '',
+  });
 
   const selectedCampaign =
     workspace.campaigns.find((c) => c.id === selectedCampaignId) ?? workspace.campaigns[0] ?? null;
@@ -95,6 +106,46 @@ export function CampaignsView({
       }));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Delete failed.');
+    }
+  };
+
+  const handleRecordMetrics = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!selectedCampaign) return;
+    const values = {
+      impressions: Number(metricsInput.impressions || 0),
+      clicks: Number(metricsInput.clicks || 0),
+      sessions: Number(metricsInput.sessions || 0),
+      conversions: Number(metricsInput.conversions || 0),
+      spend: Number(metricsInput.spend || 0),
+      revenue: Number(metricsInput.revenue || 0),
+    };
+    if (!Object.values(values).some((value) => value > 0)) {
+      setError('Enter at least one non-zero campaign result.');
+      return;
+    }
+
+    setSavingMetrics(true);
+    setError(null);
+    try {
+      await api.recordCampaignMetric(token, selectedCampaign.id, {
+        channel: metricChannel,
+        source: 'manual',
+        ...values,
+      });
+      setMetricsInput({
+        impressions: '',
+        clicks: '',
+        sessions: '',
+        conversions: '',
+        spend: '',
+        revenue: '',
+      });
+      setShowMetricsForm(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to record campaign results.');
+    } finally {
+      setSavingMetrics(false);
     }
   };
 
@@ -343,7 +394,79 @@ export function CampaignsView({
               {selectedCampaign.deliverables.filter((d) => d.done).length} /{' '}
               {selectedCampaign.deliverables.length} complete
             </span>
+            <button
+              type="button"
+              onClick={() => {
+                if (!showMetricsForm) {
+                  setMetricChannel(selectedCampaign.channels[0] ?? 'Other');
+                }
+                setShowMetricsForm((shown) => !shown);
+              }}
+              className="px-3 py-2 text-xs font-semibold bg-[#315BDB] hover:bg-[#2549B8] text-white rounded-lg"
+            >
+              {showMetricsForm ? 'Cancel' : 'Record Results'}
+            </button>
           </div>
+
+          {showMetricsForm && (
+            <form
+              onSubmit={handleRecordMetrics}
+              className="my-4 grid grid-cols-2 md:grid-cols-3 gap-3 p-4 bg-[#FAF8F4] border border-[#E5E0D8] rounded-lg"
+            >
+              <label className="col-span-full text-xs font-medium text-[#292929]">
+                Reporting channel
+                <select
+                  value={metricChannel}
+                  onChange={(event) => setMetricChannel(event.target.value)}
+                  className="mt-1 w-full px-3 py-2 text-sm bg-white border border-[#E5E0D8] rounded-lg"
+                >
+                  {selectedCampaign.channels.map((channel) => (
+                    <option key={channel} value={channel}>
+                      {channel}
+                    </option>
+                  ))}
+                  {!selectedCampaign.channels.includes('Other') && (
+                    <option value="Other">Other / not attributed</option>
+                  )}
+                </select>
+              </label>
+              {(
+                [
+                  ['impressions', 'Impressions'],
+                  ['clicks', 'Clicks'],
+                  ['sessions', 'Sessions'],
+                  ['conversions', 'Conversions'],
+                  ['spend', 'Spend'],
+                  ['revenue', 'Attributed revenue'],
+                ] as const
+              ).map(([key, label]) => (
+                <label key={key} className="text-xs font-medium text-[#292929]">
+                  {label}
+                  <input
+                    type="number"
+                    min="0"
+                    step={key === 'spend' || key === 'revenue' ? '0.01' : '1'}
+                    value={metricsInput[key]}
+                    onChange={(event) =>
+                      setMetricsInput((current) => ({ ...current, [key]: event.target.value }))
+                    }
+                    className="mt-1 w-full px-3 py-2 text-sm bg-white border border-[#E5E0D8] rounded-lg"
+                  />
+                </label>
+              ))}
+              <p className="col-span-full text-xs text-[#66625B]">
+                Enter results from your campaign reports. These values are manually recorded, not
+                automatically fetched from social platforms.
+              </p>
+              <button
+                type="submit"
+                disabled={savingMetrics}
+                className="col-span-full justify-self-start px-4 py-2 text-xs font-semibold bg-[#171717] text-white rounded-lg disabled:opacity-60"
+              >
+                {savingMetrics ? 'Saving…' : 'Save Results'}
+              </button>
+            </form>
+          )}
 
           <div className="divide-y divide-[#E5E0D8] mt-2">
             {selectedCampaign.deliverables.map((del) => (

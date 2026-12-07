@@ -12,11 +12,15 @@ process.env.ALLOWED_ORIGINS = 'https://marketmate.vercel.app';
 
 const { createApiApp } = await import('../server.ts');
 const { signToken, verifyToken } = await import('../server/auth.ts');
+const { initializeStore } = await import('../server/store.ts');
+const { describeGeminiError } = await import('../server/gemini.ts');
+const { ApiError } = await import('@google/genai');
 
 let baseUrl = '';
 let server: ReturnType<ReturnType<typeof createApiApp>['listen']>;
 
 before(async () => {
+  await initializeStore();
   const app = createApiApp();
   await new Promise<void>((resolve) => {
     server = app.listen(0, '127.0.0.1', () => {
@@ -33,6 +37,13 @@ after(async () => {
 });
 
 describe('MarketMate API security, auth, and CRUD integration', () => {
+  it('returns a retryable service-unavailable response for Gemini 503 errors', () => {
+    assert.deepEqual(
+      describeGeminiError(new ApiError({ status: 503, message: 'upstream unavailable' })),
+      { status: 503, message: 'Gemini is temporarily busy. Please try again shortly.' },
+    );
+  });
+
   it('returns health check status and security headers', async () => {
     const res = await fetch(`${baseUrl}/api/health`);
     assert.equal(res.status, 200);
@@ -93,8 +104,15 @@ describe('MarketMate API security, auth, and CRUD integration', () => {
       headers: { Authorization: `Bearer ${demoData.token}` },
     });
     assert.equal(analyticsRes.status, 200);
-    const analytics = (await analyticsRes.json()) as { timeframe: string; totals: { revenue: number } };
+    const analytics = (await analyticsRes.json()) as {
+      timeframe: string;
+      dataSource: string;
+      hasPerformanceData: boolean;
+      totals: { revenue: number };
+    };
     assert.equal(analytics.timeframe, '90D');
+    assert.equal(analytics.dataSource, 'sample');
+    assert.equal(analytics.hasPerformanceData, true);
     assert.ok(analytics.totals.revenue > 0);
   });
 
@@ -112,6 +130,84 @@ describe('MarketMate API security, auth, and CRUD integration', () => {
     assert.equal(regA.status, 201);
     const dataA = (await regA.json()) as { token: string; workspace: { user: { id: string } } };
 
+    const emptyAnalyticsRes = await fetch(`${baseUrl}/api/analytics?timeframe=30D`, {
+      headers: { Authorization: `Bearer ${dataA.token}` },
+    });
+    const emptyAnalytics = (await emptyAnalyticsRes.json()) as {
+      dataSource: string;
+      hasPerformanceData: boolean;
+      totals: { revenue: number; spend: number; conversions: number };
+    };
+    assert.equal(emptyAnalytics.dataSource, 'none');
+    assert.equal(emptyAnalytics.hasPerformanceData, false);
+    assert.deepEqual(emptyAnalytics.totals, {
+      revenue: 0,
+      spend: 0,
+      roas: 0,
+      conversionRate: 0,
+      avgOrderValue: 0,
+      activeCustomers: 0,
+      impressions: 0,
+      clicks: 0,
+      conversions: 0,
+    });
+
+    const campaignRes = await fetch(`${baseUrl}/api/campaigns`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${dataA.token}`,
+      },
+      body: JSON.stringify({ name: 'Measured Launch', channels: ['Instagram'] }),
+    });
+    assert.equal(campaignRes.status, 201);
+    const campaign = (await campaignRes.json()) as { id: string };
+    const invalidMetricRes = await fetch(`${baseUrl}/api/campaigns/${campaign.id}/metrics`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${dataA.token}`,
+      },
+      body: JSON.stringify({ channel: 'Instagram', impressions: 10, clicks: 11 }),
+    });
+    assert.equal(invalidMetricRes.status, 400);
+    const metricRes = await fetch(`${baseUrl}/api/campaigns/${campaign.id}/metrics`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${dataA.token}`,
+      },
+      body: JSON.stringify({
+        channel: 'Instagram',
+        impressions: 1000,
+        clicks: 80,
+        sessions: 60,
+        conversions: 5,
+        spend: 20,
+        revenue: 120,
+      }),
+    });
+    assert.equal(metricRes.status, 201);
+    const recordedAnalyticsRes = await fetch(`${baseUrl}/api/analytics?timeframe=30D`, {
+      headers: { Authorization: `Bearer ${dataA.token}` },
+    });
+    const recordedAnalytics = (await recordedAnalyticsRes.json()) as {
+      dataSource: string;
+      hasPerformanceData: boolean;
+      totals: { revenue: number; spend: number; conversions: number; impressions: number; clicks: number };
+      channels: Array<{ channel: string; revenue: number; conversions: number }>;
+    };
+    assert.equal(recordedAnalytics.dataSource, 'recorded');
+    assert.equal(recordedAnalytics.hasPerformanceData, true);
+    assert.equal(recordedAnalytics.totals.revenue, 120);
+    assert.equal(recordedAnalytics.totals.spend, 20);
+    assert.equal(recordedAnalytics.totals.conversions, 5);
+    assert.equal(recordedAnalytics.totals.impressions, 1000);
+    assert.equal(recordedAnalytics.totals.clicks, 80);
+    assert.deepEqual(recordedAnalytics.channels, [
+      { channel: 'Instagram', sessions: 60, conversions: 5, spend: 20, revenue: 120, roas: 6 },
+    ]);
+
     const regB = await fetch(`${baseUrl}/api/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -124,6 +220,16 @@ describe('MarketMate API security, auth, and CRUD integration', () => {
     });
     assert.equal(regB.status, 201);
     const dataB = (await regB.json()) as { token: string };
+
+    const crossBusinessMetric = await fetch(`${baseUrl}/api/campaigns/${campaign.id}/metrics`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${dataB.token}`,
+      },
+      body: JSON.stringify({ channel: 'Instagram', clicks: 1 }),
+    });
+    assert.equal(crossBusinessMetric.status, 404);
 
     // Create product under User A
     const createProd = await fetch(`${baseUrl}/api/products`, {

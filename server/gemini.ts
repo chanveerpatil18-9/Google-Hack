@@ -1,4 +1,4 @@
-import { GoogleGenAI, Type } from '@google/genai';
+import { ApiError, GoogleGenAI, Type } from '@google/genai';
 import type {
   BusinessProfile,
   Campaign,
@@ -10,6 +10,7 @@ import type {
 
 let cachedClient: GoogleGenAI | null = null;
 let cachedApiKey: string | null = null;
+const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
 
 function getAiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -23,11 +24,39 @@ function getAiClient(): GoogleGenAI {
         headers: {
           'User-Agent': 'aistudio-build',
         },
+        timeout: 45_000,
+        retryOptions: {
+          attempts: 5,
+          initialDelay: 1,
+          maxDelay: 12,
+          expBase: 2,
+          jitter: 0.5,
+          httpStatusCodes: [408, 429, 500, 502, 503, 504],
+        },
       },
     });
     cachedApiKey = apiKey;
   }
   return cachedClient;
+}
+
+function getModel(): string {
+  return process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+}
+
+export function describeGeminiError(error: unknown): { status: number; message: string } {
+  if (error instanceof ApiError) {
+    if (error.status === 429) {
+      return { status: 429, message: 'Gemini is rate-limiting requests. Please try again shortly.' };
+    }
+    if (error.status === 503 || error.status === 504) {
+      return { status: 503, message: 'Gemini is temporarily busy. Please try again shortly.' };
+    }
+  }
+  if (error instanceof Error && error.message.includes('GEMINI_API_KEY')) {
+    return { status: 503, message: error.message };
+  }
+  return { status: 502, message: 'AI generation failed. Please try again.' };
 }
 
 export async function generateMarketingContent(params: {
@@ -57,7 +86,7 @@ ${params.angle ? `Specific creative angle: ${params.angle}` : ''}
 Avoid generic AI clichés ("elevate", "supercharge", "unlock", "game-changer"). Write grounded, commercial-grade copy tailored to ${params.channel}.`;
 
   const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
+    model: getModel(),
     contents: prompt,
     config: {
       systemInstruction:
@@ -115,7 +144,7 @@ Audience: ${params.business.targetAudience}
 Provide a clear campaign title, 2-3 prioritized channels, and 4 concrete deliverables with channel assignments and relative day offsets.`;
 
   const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
+    model: getModel(),
     contents: prompt,
     config: {
       systemInstruction:
@@ -176,7 +205,7 @@ Customer records summary: ${JSON.stringify(summaryRows)}
 Brand voice: ${params.business.brandVoice}`;
 
   const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
+    model: getModel(),
     contents: prompt,
     config: {
       systemInstruction:
@@ -228,7 +257,7 @@ Offer structure: ${params.offerType}
 Brand voice: ${params.business.brandVoice}`;
 
   const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
+    model: getModel(),
     contents: prompt,
     config: {
       systemInstruction:
@@ -272,7 +301,7 @@ Campaigns: ${JSON.stringify(params.campaigns.map((c) => ({ name: c.name, budget:
 Customer count in sample: ${params.customers.length}, average LTV: $${Math.round(params.customers.reduce((s, c) => s + c.lifetimeValue, 0) / Math.max(params.customers.length, 1))}`;
 
   const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
+    model: getModel(),
     contents: prompt,
     config: {
       systemInstruction:

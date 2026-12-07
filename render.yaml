@@ -13,6 +13,10 @@ services:
         value: "true"
       - key: GEMINI_API_KEY
         sync: false
+      - key: GEMINI_MODEL
+        value: gemini-4-hydrogen
+      - key: MONGODB_URI
+        sync: false
       - key: SESSION_SECRET
         generateValue: true
       - key: ALLOWED_ORIGINS

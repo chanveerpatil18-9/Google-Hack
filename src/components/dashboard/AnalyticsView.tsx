@@ -83,6 +83,26 @@ export function AnalyticsView({ token }: AnalyticsViewProps) {
         </div>
       )}
 
+      {data && (
+        <div
+          className={`px-4 py-3 text-xs font-medium rounded-lg border ${
+            data.dataSource === 'sample'
+              ? 'text-[#854D0E] bg-[#FEFCE8] border-[#FDE68A]'
+              : data.hasPerformanceData
+                ? 'text-[#166534] bg-[#F0FDF4] border-[#BBF7D0]'
+                : 'text-[#66625B] bg-[#FAF8F4] border-[#E5E0D8]'
+          }`}
+        >
+          {data.dataSource === 'sample'
+            ? 'Illustrative sample metrics only — these are not live campaign results.'
+            : data.dataSource === 'mixed'
+              ? 'Includes both sample and manually recorded campaign metrics.'
+              : data.hasPerformanceData
+                ? 'Metrics are calculated from campaign results recorded in this workspace.'
+                : 'No campaign results have been recorded for this period. Add real results from Campaigns to populate analytics.'}
+        </div>
+      )}
+
       {loading || !data ? (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {[1, 2, 3, 4].map((i) => (
@@ -92,7 +112,25 @@ export function AnalyticsView({ token }: AnalyticsViewProps) {
       ) : (
         <>
           {/* KPI Strip */}
-          <div className="grid grid-cols-2 lg:grid-cols-5 divide-y lg:divide-y-0 lg:divide-x divide-[#E5E0D8] bg-[#FFFFFF] border border-[#E5E0D8] rounded-xl">
+          <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 divide-y md:divide-y-0 md:divide-x divide-[#E5E0D8] bg-[#FFFFFF] border border-[#E5E0D8] rounded-xl">
+            <div className="p-5">
+              <p className="text-xs text-[#66625B]">Impressions</p>
+              <p className="font-mono text-xl font-semibold mt-1 tabular-nums">
+                {data.totals.impressions.toLocaleString()}
+              </p>
+            </div>
+            <div className="p-5">
+              <p className="text-xs text-[#66625B]">Clicks</p>
+              <p className="font-mono text-xl font-semibold mt-1 tabular-nums">
+                {data.totals.clicks.toLocaleString()}
+              </p>
+            </div>
+            <div className="p-5">
+              <p className="text-xs text-[#66625B]">Conversions</p>
+              <p className="font-mono text-xl font-semibold mt-1 tabular-nums">
+                {data.totals.conversions.toLocaleString()}
+              </p>
+            </div>
             <div className="p-5">
               <p className="text-xs text-[#66625B]">Attributed Revenue</p>
               <p className="font-mono text-xl font-semibold mt-1 tabular-nums">
@@ -174,6 +212,11 @@ export function AnalyticsView({ token }: AnalyticsViewProps) {
                   transition={{ duration: 0.8, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
                 />
               </svg>
+              {data.series.length === 0 && (
+                <p className="text-center text-xs text-[#66625B]">
+                  No recorded results for this time period.
+                </p>
+              )}
 
               <div className="flex justify-between text-xs font-mono text-[#66625B] pt-3 border-t border-[#E5E0D8]">
                 {data.series.map((s) => (
@@ -191,6 +234,11 @@ export function AnalyticsView({ token }: AnalyticsViewProps) {
                 </p>
               </div>
               <div className="space-y-4">
+                {data.funnel.length === 0 && (
+                  <p className="text-xs text-[#66625B]">
+                    Record impressions, clicks, sessions, and conversions to see the funnel.
+                  </p>
+                )}
                 {data.funnel.map((step, idx) => (
                   <div key={step.stage} className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
@@ -235,6 +283,13 @@ export function AnalyticsView({ token }: AnalyticsViewProps) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E5E0D8] text-sm">
+                  {data.channels.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="py-6 px-6 text-center text-xs text-[#66625B]">
+                        No channel results recorded for this period.
+                      </td>
+                    </tr>
+                  )}
                   {data.channels.map((ch) => (
                     <tr key={ch.channel} className="hover:bg-[#FAF8F4]/70">
                       <td className="py-3.5 px-6 font-semibold text-[#171717]">{ch.channel}</td>

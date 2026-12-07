@@ -91,6 +91,21 @@ export interface Campaign {
   createdAt: string;
 }
 
+export interface CampaignMetric {
+  id: string;
+  userId: string;
+  campaignId: string;
+  channel: string;
+  source: 'manual' | 'imported' | 'sample';
+  recordedAt: string;
+  impressions: number;
+  clicks: number;
+  sessions: number;
+  conversions: number;
+  spend: number;
+  revenue: number;
+}
+
 export type LifecycleStage = 'VIP' | 'Repeat' | 'New' | 'At Risk';
 
 export interface Customer {
@@ -173,6 +188,8 @@ export interface ChannelMetric {
 
 export interface AnalyticsPayload {
   timeframe: '7D' | '30D' | '90D';
+  dataSource: 'none' | 'sample' | 'recorded' | 'mixed';
+  hasPerformanceData: boolean;
   totals: {
     revenue: number;
     spend: number;
@@ -180,6 +197,9 @@ export interface AnalyticsPayload {
     conversionRate: number;
     avgOrderValue: number;
     activeCustomers: number;
+    impressions: number;
+    clicks: number;
+    conversions: number;
   };
   series: AnalyticsPoint[];
   channels: ChannelMetric[];

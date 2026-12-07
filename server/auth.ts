@@ -50,10 +50,18 @@ export function requireAuth(req: AuthenticatedRequest, res: Response, next: Next
   }
   const token = header.slice(7).trim();
   const userId = verifyToken(token);
-  if (!userId || !findUserById(userId)) {
+  if (!userId) {
     res.status(401).json({ error: 'Session expired or invalid. Please sign in again.' });
     return;
   }
-  req.userId = userId;
-  next();
+  void findUserById(userId)
+    .then((user) => {
+      if (!user) {
+        res.status(401).json({ error: 'Session expired or invalid. Please sign in again.' });
+        return;
+      }
+      req.userId = userId;
+      next();
+    })
+    .catch(next);
 }

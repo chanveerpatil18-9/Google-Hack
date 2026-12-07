@@ -1,8 +1,9 @@
 import 'dotenv/config';
-import express, { type Request, type Response } from 'express';
+import express, { type Request, type RequestHandler, type Response } from 'express';
 import path from 'path';
 import { requireAuth, signToken, type AuthenticatedRequest } from './server/auth.ts';
 import {
+  describeGeminiError,
   generateCampaignPlan,
   generateCustomerSegments,
   generateMarketingContent,
@@ -11,6 +12,7 @@ import {
 } from './server/gemini.ts';
 import {
   addCampaign,
+  addCampaignMetric,
   addContentAsset,
   addCustomer,
   addOffer,
@@ -27,6 +29,7 @@ import {
   findUserByEmail,
   findUserById,
   getWorkspaceForUser,
+  initializeStore,
   prependInsights,
   replaceSegments,
   sanitizeUser,
@@ -56,6 +59,12 @@ import type { AnalyticsPayload, LifecycleStage } from './src/types.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 
+function asyncRoute(handler: RequestHandler): RequestHandler {
+  return (req, res, next) => {
+    Promise.resolve(handler(req, res, next)).catch(next);
+  };
+}
+
 function getAllowedOrigins(): Set<string> {
   const origins = new Set<string>();
   const rawList = [
@@ -79,6 +88,11 @@ function getAllowedOrigins(): Set<string> {
   }
 
   return origins;
+}
+
+function sendGeminiError(res: Response, error: unknown): void {
+  const failure = describeGeminiError(error);
+  res.status(failure.status).json({ error: failure.message });
 }
 
 export function createApiApp() {
@@ -131,19 +145,19 @@ export function createApiApp() {
   });
 
   // Public Waitlist / Lead Capture from Landing Page
-  app.post('/api/leads', authLimiter, (req, res) => {
+  app.post('/api/leads', authLimiter, asyncRoute(async (req, res) => {
     const email = cleanString(req.body?.email, 254) ?? '';
     const businessName = cleanString(req.body?.businessName, 140) ?? '';
     if (!email || !isValidEmail(email)) {
       res.status(400).json({ error: 'Please enter a valid work email address.' });
       return;
     }
-    const lead = addWaitlistLead(email, businessName || 'Independent Brand');
+    const lead = await addWaitlistLead(email, businessName || 'Independent Brand');
     res.status(201).json({ ok: true, id: lead.id });
-  });
+  }));
 
   // Authentication Routes
-  app.post('/api/auth/register', authLimiter, (req, res) => {
+  app.post('/api/auth/register', authLimiter, asyncRoute(async (req, res) => {
     try {
       const name = cleanString(req.body?.name, 100) ?? '';
       const email = cleanString(req.body?.email, 254) ?? '';
@@ -158,61 +172,61 @@ export function createApiApp() {
         return;
       }
 
-      const created = createUserAccount({ name, email, password, businessName, industry });
+      const created = await createUserAccount({ name, email, password, businessName, industry });
       const token = signToken(created.user.id);
-      const workspace = getWorkspaceForUser(created.user.id);
+      const workspace = await getWorkspaceForUser(created.user.id);
       res.status(201).json({ token, workspace });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to register account.' });
     }
-  });
+  }));
 
-  app.post('/api/auth/login', authLimiter, (req, res) => {
+  app.post('/api/auth/login', authLimiter, asyncRoute(async (req, res) => {
     const email = cleanString(req.body?.email, 254) ?? '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     if (!email || !password || password.length > 128) {
       res.status(400).json({ error: 'Email and password are required.' });
       return;
     }
-    const user = findUserByEmail(email);
+    const user = await findUserByEmail(email);
     if (!user || !verifyPassword(password, user.passwordHash, user.passwordSalt)) {
       res.status(401).json({ error: 'Invalid email or password.' });
       return;
     }
     const token = signToken(user.id);
-    const workspace = getWorkspaceForUser(user.id);
+    const workspace = await getWorkspaceForUser(user.id);
     res.json({ token, workspace });
-  });
+  }));
 
-  app.post('/api/auth/demo', authLimiter, (_req, res) => {
-    const user = findUserById(DEMO_USER_ID);
+  app.post('/api/auth/demo', authLimiter, asyncRoute(async (_req, res) => {
+    const user = await findUserById(DEMO_USER_ID);
     if (!user) {
       res.status(404).json({ error: 'Demo workspace unavailable.' });
       return;
     }
     const token = signToken(user.id);
-    const workspace = getWorkspaceForUser(user.id);
+    const workspace = await getWorkspaceForUser(user.id);
     res.json({ token, workspace, user: sanitizeUser(user) });
-  });
+  }));
 
-  app.get('/api/workspace', requireAuth, (req: AuthenticatedRequest, res) => {
-    const workspace = getWorkspaceForUser(req.userId!);
+  app.get('/api/workspace', requireAuth, asyncRoute(async (req: AuthenticatedRequest, res) => {
+    const workspace = await getWorkspaceForUser(req.userId!);
     if (!workspace) {
       res.status(404).json({ error: 'Workspace not found.' });
       return;
     }
     res.json(workspace);
-  });
+  }));
 
   // Business Profile
-  app.patch('/api/business', requireAuth, (req: AuthenticatedRequest, res) => {
+  app.patch('/api/business', requireAuth, asyncRoute(async (req: AuthenticatedRequest, res) => {
     try {
       const website = cleanSafeUrl(req.body?.website);
       if (req.body?.website !== undefined && website === undefined) {
         res.status(400).json({ error: 'Website must be a valid http or https URL.' });
         return;
       }
-      const updated = updateBusinessProfile(req.userId!, {
+      const updated = await updateBusinessProfile(req.userId!, {
         name: cleanString(req.body?.name, 140),
         industry: cleanString(req.body?.industry, 100),
         tagline: cleanString(req.body?.tagline, 240),
@@ -225,16 +239,16 @@ export function createApiApp() {
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Update failed' });
     }
-  });
+  }));
 
   // Products CRUD
-  app.post('/api/products', requireAuth, (req: AuthenticatedRequest, res) => {
+  app.post('/api/products', requireAuth, asyncRoute(async (req: AuthenticatedRequest, res) => {
     const name = cleanString(req.body?.name, 140) ?? '';
     if (!name) {
       res.status(400).json({ error: 'Product name is required.' });
       return;
     }
-    const product = addProduct(req.userId!, {
+    const product = await addProduct(req.userId!, {
       name,
       sku: cleanString(req.body?.sku, 40) || `SKU-${Date.now().toString().slice(-4)}`,
       category: cleanString(req.body?.category, 80) || 'General',
@@ -250,27 +264,27 @@ export function createApiApp() {
       status: req.body?.status === 'Draft' || req.body?.status === 'Archived' ? req.body.status : 'Active',
     });
     res.status(201).json(product);
-  });
+  }));
 
-  app.patch('/api/products/:id', requireAuth, (req: AuthenticatedRequest, res) => {
+  app.patch('/api/products/:id', requireAuth, asyncRoute(async (req: AuthenticatedRequest, res) => {
     try {
       const patch = pickProductPatch((req.body ?? {}) as Record<string, unknown>);
-      const updated = updateProduct(req.userId!, String(req.params.id), patch);
+      const updated = await updateProduct(req.userId!, String(req.params.id), patch);
       res.json(updated);
     } catch (err) {
       res.status(404).json({ error: err instanceof Error ? err.message : 'Not found' });
     }
-  });
+  }));
 
-  app.delete('/api/products/:id', requireAuth, (req: AuthenticatedRequest, res) => {
-    deleteProduct(req.userId!, String(req.params.id));
+  app.delete('/api/products/:id', requireAuth, asyncRoute(async (req: AuthenticatedRequest, res) => {
+    await deleteProduct(req.userId!, String(req.params.id));
     res.json({ ok: true });
-  });
+  }));
 
   // Content Studio + AI Generation
-  app.post('/api/ai/content', requireAuth, aiLimiter, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/ai/content', requireAuth, aiLimiter, asyncRoute(async (req: AuthenticatedRequest, res) => {
     try {
-      const workspace = getWorkspaceForUser(req.userId!);
+      const workspace = await getWorkspaceForUser(req.userId!);
       if (!workspace) {
         res.status(404).json({ error: 'Workspace not found.' });
         return;
@@ -296,7 +310,7 @@ export function createApiApp() {
         angle,
       });
 
-      const saved = addContentAsset(req.userId!, {
+      const saved = await addContentAsset(req.userId!, {
         productId: product.id,
         productName: product.name,
         channel,
@@ -314,34 +328,33 @@ export function createApiApp() {
 
       res.status(201).json(saved);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to generate content with Gemini.';
-      res.status(502).json({ error: message });
+      sendGeminiError(res, err);
     }
-  });
+  }));
 
-  app.patch('/api/content/:id', requireAuth, (req: AuthenticatedRequest, res) => {
+  app.patch('/api/content/:id', requireAuth, asyncRoute(async (req: AuthenticatedRequest, res) => {
     try {
       const patch = pickContentPatch((req.body ?? {}) as Record<string, unknown>);
-      const updated = updateContentAsset(req.userId!, String(req.params.id), patch);
+      const updated = await updateContentAsset(req.userId!, String(req.params.id), patch);
       res.json(updated);
     } catch (err) {
       res.status(404).json({ error: err instanceof Error ? err.message : 'Not found' });
     }
-  });
+  }));
 
-  app.delete('/api/content/:id', requireAuth, (req: AuthenticatedRequest, res) => {
-    deleteContentAsset(req.userId!, String(req.params.id));
+  app.delete('/api/content/:id', requireAuth, asyncRoute(async (req: AuthenticatedRequest, res) => {
+    await deleteContentAsset(req.userId!, String(req.params.id));
     res.json({ ok: true });
-  });
+  }));
 
   // Campaigns + AI Campaign Architect
-  app.post('/api/campaigns', requireAuth, (req: AuthenticatedRequest, res) => {
+  app.post('/api/campaigns', requireAuth, asyncRoute(async (req: AuthenticatedRequest, res) => {
     const name = cleanString(req.body?.name, 160) ?? '';
     if (!name) {
       res.status(400).json({ error: 'Campaign name is required.' });
       return;
     }
-    const created = addCampaign(req.userId!, {
+    const created = await addCampaign(req.userId!, {
       name,
       objective: cleanString(req.body?.objective, 400) || 'Drive qualified conversions',
       productName: cleanString(req.body?.productName, 140) || 'Flagship Product',
@@ -367,11 +380,11 @@ export function createApiApp() {
       deliverables: [],
     });
     res.status(201).json(created);
-  });
+  }));
 
-  app.post('/api/ai/campaign-plan', requireAuth, aiLimiter, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/ai/campaign-plan', requireAuth, aiLimiter, asyncRoute(async (req: AuthenticatedRequest, res) => {
     try {
-      const workspace = getWorkspaceForUser(req.userId!);
+      const workspace = await getWorkspaceForUser(req.userId!);
       if (!workspace) {
         res.status(404).json({ error: 'Workspace not found.' });
         return;
@@ -403,7 +416,7 @@ export function createApiApp() {
       const end = new Date(start.getTime() + durationWeeks * 7 * 86400000);
       const formatDate = (d: Date) => d.toISOString().slice(0, 10);
 
-      const saved = addCampaign(req.userId!, {
+      const saved = await addCampaign(req.userId!, {
         name: plan.name,
         objective,
         productName: product.name,
@@ -427,27 +440,100 @@ export function createApiApp() {
 
       res.status(201).json(saved);
     } catch (err) {
-      res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to generate campaign plan.' });
+      sendGeminiError(res, err);
     }
-  });
+  }));
 
-  app.patch('/api/campaigns/:id', requireAuth, (req: AuthenticatedRequest, res) => {
+  app.post('/api/campaigns/:id/metrics', requireAuth, asyncRoute(async (req: AuthenticatedRequest, res) => {
+    const channel = cleanString(req.body?.channel, 80);
+    if (!channel) {
+      res.status(400).json({ error: 'A reporting channel is required.' });
+      return;
+    }
+
+    const readMetric = (
+      key: string,
+      maximum: number,
+      integer = false,
+    ): number | undefined => {
+      const value = req.body?.[key];
+      if (value === undefined) return 0;
+      if (
+        typeof value !== 'number' ||
+        !Number.isFinite(value) ||
+        value < 0 ||
+        value > maximum ||
+        (integer && !Number.isInteger(value))
+      ) {
+        return undefined;
+      }
+      return value;
+    };
+    const impressions = readMetric('impressions', 1_000_000_000, true);
+    const clicks = readMetric('clicks', 1_000_000_000, true);
+    const sessions = readMetric('sessions', 1_000_000_000, true);
+    const conversions = readMetric('conversions', 1_000_000_000, true);
+    const spend = readMetric('spend', 10_000_000);
+    const revenue = readMetric('revenue', 50_000_000);
+
+    if (
+      impressions === undefined ||
+      clicks === undefined ||
+      sessions === undefined ||
+      conversions === undefined ||
+      spend === undefined ||
+      revenue === undefined
+    ) {
+      res.status(400).json({ error: 'Metrics must be non-negative numbers within the allowed limits.' });
+      return;
+    }
+    if (impressions > 0 && clicks > impressions) {
+      res.status(400).json({ error: 'Clicks cannot exceed impressions.' });
+      return;
+    }
+    if (![impressions, clicks, sessions, conversions, spend, revenue].some((value) => value > 0)) {
+      res.status(400).json({ error: 'At least one non-zero campaign result is required.' });
+      return;
+    }
+
+    try {
+      const metric = await addCampaignMetric(
+        req.userId!,
+        String(req.params.id),
+        {
+          channel,
+          source: req.body?.source === 'imported' ? 'imported' : 'manual',
+          impressions,
+          clicks,
+          sessions,
+          conversions,
+          spend,
+          revenue,
+        },
+      );
+      res.status(201).json(metric);
+    } catch (err) {
+      res.status(404).json({ error: err instanceof Error ? err.message : 'Campaign not found.' });
+    }
+  }));
+
+  app.patch('/api/campaigns/:id', requireAuth, asyncRoute(async (req: AuthenticatedRequest, res) => {
     try {
       const patch = pickCampaignPatch((req.body ?? {}) as Record<string, unknown>);
-      const updated = updateCampaign(req.userId!, String(req.params.id), patch);
+      const updated = await updateCampaign(req.userId!, String(req.params.id), patch);
       res.json(updated);
     } catch (err) {
       res.status(404).json({ error: err instanceof Error ? err.message : 'Not found' });
     }
-  });
+  }));
 
-  app.delete('/api/campaigns/:id', requireAuth, (req: AuthenticatedRequest, res) => {
-    deleteCampaign(req.userId!, String(req.params.id));
+  app.delete('/api/campaigns/:id', requireAuth, asyncRoute(async (req: AuthenticatedRequest, res) => {
+    await deleteCampaign(req.userId!, String(req.params.id));
     res.json({ ok: true });
-  });
+  }));
 
   // Customers & AI Segmentation
-  app.post('/api/customers', requireAuth, (req: AuthenticatedRequest, res) => {
+  app.post('/api/customers', requireAuth, asyncRoute(async (req: AuthenticatedRequest, res) => {
     const name = cleanString(req.body?.name, 120) ?? '';
     const email = cleanString(req.body?.email, 254) ?? '';
     if (!name || !isValidEmail(email)) {
@@ -463,7 +549,7 @@ export function createApiApp() {
         ? lifecycleRaw
         : 'New';
 
-    const created = addCustomer(req.userId!, {
+    const created = await addCustomer(req.userId!, {
       name,
       email,
       city: cleanString(req.body?.city, 100) || 'Remote',
@@ -476,16 +562,16 @@ export function createApiApp() {
       engagementScore: cleanPositiveNumber(req.body?.engagementScore, 0, 100) ?? 70,
     });
     res.status(201).json(created);
-  });
+  }));
 
-  app.delete('/api/customers/:id', requireAuth, (req: AuthenticatedRequest, res) => {
-    deleteCustomer(req.userId!, String(req.params.id));
+  app.delete('/api/customers/:id', requireAuth, asyncRoute(async (req: AuthenticatedRequest, res) => {
+    await deleteCustomer(req.userId!, String(req.params.id));
     res.json({ ok: true });
-  });
+  }));
 
-  app.post('/api/ai/segment', requireAuth, aiLimiter, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/ai/segment', requireAuth, aiLimiter, asyncRoute(async (req: AuthenticatedRequest, res) => {
     try {
-      const workspace = getWorkspaceForUser(req.userId!);
+      const workspace = await getWorkspaceForUser(req.userId!);
       if (!workspace) {
         res.status(404).json({ error: 'Workspace not found.' });
         return;
@@ -494,21 +580,21 @@ export function createApiApp() {
         business: workspace.business,
         customers: workspace.customers,
       });
-      const saved = replaceSegments(req.userId!, generated);
+      const saved = await replaceSegments(req.userId!, generated);
       res.json(saved);
     } catch (err) {
-      res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to generate segments.' });
+      sendGeminiError(res, err);
     }
-  });
+  }));
 
   // Offers + AI Offer Strategist
-  app.post('/api/offers', requireAuth, (req: AuthenticatedRequest, res) => {
+  app.post('/api/offers', requireAuth, asyncRoute(async (req: AuthenticatedRequest, res) => {
     const title = cleanString(req.body?.title, 160) ?? '';
     if (!title) {
       res.status(400).json({ error: 'Offer title is required.' });
       return;
     }
-    const created = addOffer(req.userId!, {
+    const created = await addOffer(req.userId!, {
       title,
       type: normalizeOfferType(req.body?.type),
       code: (cleanString(req.body?.code, 32) || 'OFFER15').toUpperCase(),
@@ -523,11 +609,11 @@ export function createApiApp() {
       rationale: cleanString(req.body?.rationale, 500) || '',
     });
     res.status(201).json(created);
-  });
+  }));
 
-  app.post('/api/ai/offers', requireAuth, aiLimiter, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/ai/offers', requireAuth, aiLimiter, asyncRoute(async (req: AuthenticatedRequest, res) => {
     try {
-      const workspace = getWorkspaceForUser(req.userId!);
+      const workspace = await getWorkspaceForUser(req.userId!);
       if (!workspace) {
         res.status(404).json({ error: 'Workspace not found.' });
         return;
@@ -550,7 +636,7 @@ export function createApiApp() {
       });
 
       const validUntil = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
-      const saved = addOffer(req.userId!, {
+      const saved = await addOffer(req.userId!, {
         title: rec.title,
         type: offerType,
         code: rec.code,
@@ -565,36 +651,36 @@ export function createApiApp() {
       });
       res.status(201).json(saved);
     } catch (err) {
-      res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to generate offer.' });
+      sendGeminiError(res, err);
     }
-  });
+  }));
 
-  app.patch('/api/offers/:id', requireAuth, (req: AuthenticatedRequest, res) => {
+  app.patch('/api/offers/:id', requireAuth, asyncRoute(async (req: AuthenticatedRequest, res) => {
     try {
       const patch = pickOfferPatch((req.body ?? {}) as Record<string, unknown>);
-      const updated = updateOffer(req.userId!, String(req.params.id), patch);
+      const updated = await updateOffer(req.userId!, String(req.params.id), patch);
       res.json(updated);
     } catch (err) {
       res.status(404).json({ error: err instanceof Error ? err.message : 'Not found' });
     }
-  });
+  }));
 
-  app.delete('/api/offers/:id', requireAuth, (req: AuthenticatedRequest, res) => {
-    deleteOffer(req.userId!, String(req.params.id));
+  app.delete('/api/offers/:id', requireAuth, asyncRoute(async (req: AuthenticatedRequest, res) => {
+    await deleteOffer(req.userId!, String(req.params.id));
     res.json({ ok: true });
-  });
+  }));
 
   // Analytics
-  app.get('/api/analytics', requireAuth, (req: AuthenticatedRequest, res) => {
+  app.get('/api/analytics', requireAuth, asyncRoute(async (req: AuthenticatedRequest, res) => {
     const tf = req.query.timeframe === '7D' || req.query.timeframe === '90D' ? req.query.timeframe : '30D';
-    const payload: AnalyticsPayload = computeAnalytics(req.userId!, tf);
+    const payload: AnalyticsPayload = await computeAnalytics(req.userId!, tf);
     res.json(payload);
-  });
+  }));
 
   // AI Insights
-  app.post('/api/ai/insights', requireAuth, aiLimiter, async (req: AuthenticatedRequest, res) => {
+  app.post('/api/ai/insights', requireAuth, aiLimiter, asyncRoute(async (req: AuthenticatedRequest, res) => {
     try {
-      const workspace = getWorkspaceForUser(req.userId!);
+      const workspace = await getWorkspaceForUser(req.userId!);
       if (!workspace) {
         res.status(404).json({ error: 'Workspace not found.' });
         return;
@@ -605,30 +691,43 @@ export function createApiApp() {
         campaigns: workspace.campaigns,
         customers: workspace.customers,
       });
-      const saved = prependInsights(
+      const saved = await prependInsights(
         req.userId!,
         generated.map((item) => ({ ...item, status: 'Unread' as const })),
       );
       res.status(201).json(saved);
     } catch (err) {
-      res.status(502).json({ error: err instanceof Error ? err.message : 'Failed to generate insights.' });
+      sendGeminiError(res, err);
     }
-  });
+  }));
 
-  app.patch('/api/insights/:id', requireAuth, (req: AuthenticatedRequest, res) => {
+  app.patch('/api/insights/:id', requireAuth, asyncRoute(async (req: AuthenticatedRequest, res) => {
     try {
       const patch = pickInsightPatch((req.body ?? {}) as Record<string, unknown>);
-      const updated = updateInsight(req.userId!, String(req.params.id), patch);
+      const updated = await updateInsight(req.userId!, String(req.params.id), patch);
       res.json(updated);
     } catch (err) {
       res.status(404).json({ error: err instanceof Error ? err.message : 'Not found' });
     }
+  }));
+
+  app.use((error: unknown, _req: Request, res: Response, next: (error?: unknown) => void) => {
+    if (res.headersSent) {
+      next(error);
+      return;
+    }
+    console.error(
+      'Unhandled API request error:',
+      error instanceof Error ? error.name : 'UnknownError',
+    );
+    res.status(500).json({ error: 'An unexpected server error occurred.' });
   });
 
   return app;
 }
 
 async function startServer() {
+  await initializeStore();
   const app = createApiApp();
 
   if (process.env.API_ONLY === 'true') {
@@ -659,5 +758,11 @@ async function startServer() {
 }
 
 if (process.env.NODE_ENV !== 'test') {
-  startServer();
+  void startServer().catch((error: unknown) => {
+    console.error(
+      'MarketMate AI server failed to start:',
+      error instanceof Error ? error.name : 'UnknownError',
+    );
+    process.exitCode = 1;
+  });
 }
