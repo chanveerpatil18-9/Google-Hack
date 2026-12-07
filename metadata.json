@@ -1,0 +1,6 @@
+{
+  "name": "MarketMate AI",
+  "description": "Marketing command center, AI content studio, campaign planner, customer intelligence, and growth analytics for modern businesses.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
